@@ -56,6 +56,7 @@ The 128-bit field is different on every press. Inside a single press, the two co
 The last 16 bits tell the car what to do.
  
 <img src="docs/images/command-waveform.png" alt="URH waveform of the command field" width="180">
+
 *Figure 4: The command field for unlock.*
  
 ![Command bits for lock and unlock](docs/images/command-bits.png)
