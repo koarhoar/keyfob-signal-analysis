@@ -1,2 +1,97 @@
-# keyfob-signal-analysis
-A small research project from my IT Security degree (EAAA, 2025). I recorded the signal my car key sends, worked out how the message is built, and tested how well the rolling code holds up against replay.  The original Danish synopsis is in docs/synopsis-da.pdf. This README is a cleaned-up English version.
+# Analysing a car key fob's radio signal
+ 
+A small research project from my IT Security degree (EAAA, 2025). I recorded the signal my car key sends, worked out how the message is built, and tested how well the rolling code holds up against replay.
+ 
+The original Danish synopsis is in [`docs/synopsis-da.pdf`](docs/synopsis-da.pdf). This README is a cleaned-up English version.
+ 
+## Summary
+ 
+- The fob transmits on sub-GHz. I used a Flipper Zero to capture the signal and Universal Radio Hacker (URH) to analyse it.
+- Each transmission has a fixed structure: preamble, a constant identifier, a 128-bit part that changes on every press, and a short command field (lock/unlock).
+- The data is Manchester encoded.
+- Replaying a captured signal did nothing. The rolling code works as intended.
+- Codes the car never received behaved inconsistently. That shows why "the car never saw it" is the weak spot in rolling-code systems, and why modern systems add more protection on top.
+## Setup
+ 
+| Tool | Used for |
+| --- | --- |
+| Flipper Zero | Capturing the fob's transmissions |
+| Universal Radio Hacker | Visualising, demodulating and splitting the signal into fields |
+ 
+Everything was done on my own car and my own key.
+ 
+## Signal structure
+ 
+| Field | Length | Behaviour |
+| --- | --- | --- |
+| Preamble | 416 bits | Alternating 1/0, wakes up and syncs the receiver |
+| Identifier | 48 bits | Same in every transmission. Probably identifies the fob |
+| Rolling part | 128 bits | Changes on every button press |
+| Command | 16 bits | Differs between lock and unlock |
+ 
+The message is sent twice per press. Every bit is about 286 µs long. The pattern never has more than two identical symbols in a row, which matches Manchester encoding.
+ 
+### Identifier
+ 
+The 48-bit identifier looks the same in every transmission, whether it's lock or unlock.
+ 
+![URH waveform of the identifier field](docs/images/identifier-waveform.png)
+ 
+*Figure 1: The identifier field in URH.*
+ 
+![Identifier bits from several transmissions](docs/images/identifier-bits.png)
+ 
+*Figure 2: The identifier from several transmissions. It never changes.*
+ 
+### Rolling part
+ 
+The 128-bit field is different on every press. Inside a single press, the two copies of the message are identical.
+ 
+![Rolling-code bits from several presses](docs/images/rolling-part-bits.png)
+ 
+*Figure 3: The 128-bit rolling part from different presses. The bottom two rows are the two copies sent in one press.*
+ 
+### Command
+ 
+The last 16 bits tell the car what to do.
+ 
+<img src="docs/images/command-waveform.png" alt="URH waveform of the command field" width="180">
+*Figure 4: The command field for unlock.*
+ 
+![Command bits for lock and unlock](docs/images/command-bits.png)
+ 
+*Figure 5: The command field across transmissions. Top: unlock. Middle: lock. Bottom: unlock again, identical to the top.*
+ 
+**How I got there:** I started without knowing anything about the protocol. My first replay attempt failed, so I opened the file the Flipper Zero had saved. It stores the signal as a list of pulse and pause durations (positive and negative numbers). Reading those, I could see every bit had the same length, about 286 µs. I then imported the capture into URH to see the waveform and the demodulated bits. Lining up captures of several presses, lock and unlock, showed which parts never changed, which changed on every press, and which only changed with the button. That split the message into the four fields above.
+ 
+## What I tested
+ 
+1. **Simple replay:** a captured unlock signal played back later. The car ignored it.
+2. **Codes the car never received:** codes captured out of range of the car, then sent later. Results were inconsistent: sometimes accepted, often not.
+I also noticed that pressing the key many times out of range can desync the fob and the car until they are resynced.
+ 
+## What protects against this
+ 
+- **Rolling codes** stop simple replay. Each code is valid once.
+- **Short validity windows** and rejecting old or out-of-order codes limit what an unused code is worth.
+- **Challenge-response** (the car sends a challenge and the fob answers) removes the problem completely, because nothing captured in advance is valid.
+- **Users:** if the car doesn't react to the first press, be suspicious, especially in a car park.
+Cheaper systems like garage doors and gates often use fixed codes or simpler schemes, and are far more exposed than cars.
+ 
+## What I'd do differently
+ 
+- In the synopsis I call the mechanism "rolling code encryption". A rolling code and encryption aren't the same thing. The changing code is usually generated by a cipher or a counter-based algorithm, and I didn't identify which one.
+- I'd log more captures systematically and analyse them with a Python script instead of comparing by eye in URH.
+- I'd test resynchronisation properly instead of just noting it.
+## Not included
+ 
+I've left out raw recordings and Flipper files. The repo documents the analysis, not a tool. The car has since been scrapped.
+ 
+## Sources
+ 
+- Benthien, G. (2007). *Digital Encoding and Decoding*. gbenthien.net
+- Universal Radio Hacker: https://github.com/jopohl/urh
+- Flipper Zero documentation: https://docs.flipper.net
+## License
+ 
+Documentation and images: [CC BY 4.0](LICENSE).
